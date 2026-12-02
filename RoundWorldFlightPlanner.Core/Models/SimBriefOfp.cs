@@ -12,4 +12,6 @@ public class SimBriefOfp
     public double PlanTripFuelKg { get; set; }
     public double PlanReserveFuelKg { get; set; }
     public DateTime GeneratedUtc { get; set; }
+    public Uri? PlnUrl { get; set; }
+    public Uri? PdfUrl { get; set; }
 }

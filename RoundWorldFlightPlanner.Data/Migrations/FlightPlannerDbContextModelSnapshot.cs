@@ -149,7 +149,7 @@ namespace RoundWorldFlightPlanner.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
-                    b.Property<int>("AcquiredOnLegId")
+                    b.Property<int?>("AcquiredOnLegId")
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("Description")
@@ -162,12 +162,17 @@ namespace RoundWorldFlightPlanner.Data.Migrations
                     b.Property<bool>("IsWifeOutfit")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int?>("ItineraryId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<double>("WeightKg")
                         .HasColumnType("REAL");
 
                     b.HasKey("Id");
 
                     b.HasIndex("AcquiredOnLegId");
+
+                    b.HasIndex("ItineraryId");
 
                     b.ToTable("CargoItems");
                 });
@@ -356,10 +361,16 @@ namespace RoundWorldFlightPlanner.Data.Migrations
                     b.HasOne("RoundWorldFlightPlanner.Core.Models.FlightLeg", "AcquiredOnLeg")
                         .WithMany()
                         .HasForeignKey("AcquiredOnLegId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("RoundWorldFlightPlanner.Core.Models.Itinerary", "Itinerary")
+                        .WithMany()
+                        .HasForeignKey("ItineraryId")
+                        .OnDelete(DeleteBehavior.Cascade);
 
                     b.Navigation("AcquiredOnLeg");
+
+                    b.Navigation("Itinerary");
                 });
 
             modelBuilder.Entity("RoundWorldFlightPlanner.Core.Models.FlightLeg", b =>

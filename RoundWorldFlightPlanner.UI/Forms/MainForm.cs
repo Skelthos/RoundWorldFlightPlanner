@@ -34,6 +34,7 @@ public class MainForm : Form
     private readonly RouteAutoFillService _routeAutoFillService;
     private readonly LegSplittingService _legSplittingService;
     private readonly RouteUncrossingService _routeUncrossingService;
+    private readonly ExecutiveAirportService _executiveAirportService = new(new RunwayPerformanceService());
     private readonly AirportLookupService _airportLookupService;
     private readonly SimConnectTrackingService _simConnectService = new();
     private readonly System.Windows.Forms.Timer _simConnectTimer = new() { Interval = 3000 };
@@ -77,6 +78,7 @@ public class MainForm : Form
 
         BuildLayout();
         LoadOrSeedItinerary();
+        EnsureStartingCargo(_itinerary!);
         RefreshUi();
 
         // SimConnect raises these from its own thread, and possibly after the window is already gone.
@@ -158,6 +160,18 @@ public class MainForm : Form
         Controls.Add(_toolStrip);
     }
 
+    /// <summary>Packs the starting luggage once per trip. A trip that has already flown a leg left home without it, so it is left alone.</summary>
+    private void EnsureStartingCargo(Itinerary itinerary)
+    {
+        if (itinerary.Legs.Any(l => l.IsComplete) || _context.CargoItems.Any(c => c.ItineraryId == itinerary.Id))
+        {
+            return;
+        }
+
+        _context.CargoItems.AddRange(new StartingCargoService().Generate(itinerary.Id));
+        _context.SaveChanges();
+    }
+
     private void LoadOrSeedItinerary()
     {
         if (!_context.Itineraries.Any())
@@ -200,6 +214,7 @@ public class MainForm : Form
                 break;
             case TripManagerForm.ManagerResult.Continue:
                 _itinerary = LoadFullItinerary(manager.SelectedItinerary!.Id);
+                EnsureStartingCargo(_itinerary);
                 RefreshUi();
                 break;
             default:
@@ -268,6 +283,7 @@ public class MainForm : Form
         var allAirports = _context.Airports.ToList();
         RegenerateRoute(itinerary, allAirports, resetToSpineFirst: false);
         _context.SaveChanges();
+        EnsureStartingCargo(itinerary);
 
         return itinerary;
     }
@@ -287,6 +303,16 @@ public class MainForm : Form
             {
                 _routeAutoFillService.ResetToSpine(itinerary);
             }
+
+            // Swap big hubs for nearby GA fields first, and keep the replaced hubs out of every later step
+            // so filler, fuel stops and uncrossing cannot bring them back.
+            if (itinerary.Aircraft is not null)
+            {
+                var substitutes = _executiveAirportService.FindSubstitutes(allAirports, itinerary.Aircraft);
+                _executiveAirportService.ApplyToRoute(itinerary, substitutes);
+                allAirports = allAirports.Where(a => !substitutes.ContainsKey(a.Id)).ToList();
+            }
+
 
             _routeAutoFillService.FillToCountryGoal(itinerary, allAirports);
             _legSplittingService.SplitOverlongLegs(itinerary, allAirports);
@@ -527,7 +553,7 @@ public class MainForm : Form
             return;
         }
 
-        var cargo = _context.CargoItems.Where(c => c.AcquiredOnLeg!.ItineraryId == _itinerary.Id && !c.IsShippedHome).ToList();
+        var cargo = _context.CargoItems.Where(c => (c.ItineraryId == _itinerary.Id || c.AcquiredOnLeg!.ItineraryId == _itinerary.Id) && !c.IsShippedHome).ToList();
         var wb = _weightBalanceService.Calculate(_itinerary.Aircraft, _itinerary.Aircraft.FuelCapacityKg, cargo);
 
         using var form = new LegDetailForm(leg, wb, cargo, _weatherService, _happinessService, _itinerary, _context);
@@ -729,7 +755,7 @@ public class MainForm : Form
             // Weather pull is a nice-to-have here - don't block finishing the leg if it fails.
         }
 
-        var haul = _shoppingEventService.MaybeGenerateShoppingHaul(leg, leg.ArrivalAirport!);
+        var haul = _shoppingEventService.MaybeGenerateShoppingHaul(leg, _executiveAirportService.ShoppingMarketFor(leg.ArrivalAirport!, _context.Airports.ToList()));
         if (haul.Count > 0)
         {
             _context.CargoItems.AddRange(haul);

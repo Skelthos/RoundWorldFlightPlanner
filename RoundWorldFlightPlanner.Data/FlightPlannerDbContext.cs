@@ -41,6 +41,12 @@ public class FlightPlannerDbContext(DbContextOptions<FlightPlannerDbContext> opt
         // Cascade: CargoItems and HappinessEvents have no independent existence outside a leg/itinerary,
         // so deleting a trip must be able to remove them without hitting a foreign key violation.
         modelBuilder.Entity<CargoItem>()
+            .HasOne(c => c.Itinerary)
+            .WithMany()
+            .HasForeignKey(c => c.ItineraryId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<CargoItem>()
             .HasOne(c => c.AcquiredOnLeg)
             .WithMany()
             .HasForeignKey(c => c.AcquiredOnLegId)

@@ -135,7 +135,7 @@ public class TripManagerForm : Form
         // Belt-and-suspenders: explicitly remove CargoItems too, rather than relying solely on the
         // database-level cascade, in case foreign key enforcement isn't active for this connection.
         var legIds = fullItinerary.Legs.Select(l => l.Id).ToList();
-        var cargoItems = _context.CargoItems.Where(c => legIds.Contains(c.AcquiredOnLegId)).ToList();
+        var cargoItems = _context.CargoItems.Where(c => c.ItineraryId == itinerary.Id || (c.AcquiredOnLegId != null && legIds.Contains(c.AcquiredOnLegId.Value))).ToList();
         _context.CargoItems.RemoveRange(cargoItems);
 
         _context.Itineraries.Remove(fullItinerary);

@@ -38,7 +38,7 @@ public class LegDetailForm : Form
 
         Text = $"Leg {leg.SequenceNumber}: {leg.DepartureAirport?.Icao} -> {leg.ArrivalAirport?.Icao}";
         Width = 560;
-        Height = 700;
+        Height = 740;
         StartPosition = FormStartPosition.CenterParent;
 
         var infoBox = new TextBox
@@ -55,15 +55,26 @@ public class LegDetailForm : Form
         _weatherBox = new TextBox { Multiline = true, ReadOnly = true, Dock = DockStyle.Top, Height = 140, ScrollBars = ScrollBars.Vertical };
         weatherButton.Click += async (_, _) => await FetchWeatherAsync();
 
+        var planButton = new Button { Text = "Plan in SimBrief (send current weight)", Dock = DockStyle.Top, Height = 32 };
+        planButton.Click += (_, _) => OpenSimBriefDispatch();
+
         var simBriefButton = new Button { Text = "Pull SimBrief OFP", Dock = DockStyle.Top, Height = 32 };
         simBriefButton.Click += async (_, _) => await PullSimBriefAsync();
 
-        var cargoLabel = new Label { Text = "Cargo manifest (check items to ship home if overweight):", Dock = DockStyle.Top, Height = 24, Padding = new Padding(4, 6, 0, 0) };
+        var cargoLabel = new Label { Text = "Cargo manifest (check the wife's outfits to ship home; pilot's stay aboard):", Dock = DockStyle.Top, Height = 24, Padding = new Padding(4, 6, 0, 0) };
         _cargoList = new CheckedListBox { Dock = DockStyle.Fill };
         foreach (var item in _cargo)
         {
-            _cargoList.Items.Add($"{item.Description} - {item.WeightKg:F1} kg");
+            _cargoList.Items.Add($"{item.Description} - {item.WeightKg:F1} kg" + (item.CanShipHome ? "" : "  (stays aboard)"));
         }
+
+        _cargoList.ItemCheck += (_, e) =>
+        {
+            if (!_cargo[e.Index].CanShipHome)
+            {
+                e.NewValue = CheckState.Unchecked;
+            }
+        };
 
         var shipHomeButton = new Button { Text = "Ship Checked Items Home", Dock = DockStyle.Bottom, Height = 32 };
         shipHomeButton.Click += (_, _) => ShipCheckedItemsHome();
@@ -73,6 +84,7 @@ public class LegDetailForm : Form
         Controls.Add(cargoLabel);
         Controls.Add(_weatherBox);
         Controls.Add(simBriefButton);
+        Controls.Add(planButton);
         Controls.Add(weatherButton);
         Controls.Add(infoBox);
 
@@ -172,6 +184,27 @@ public class LegDetailForm : Form
         }
     }
 
+    private void OpenSimBriefDispatch()
+    {
+        var aircraft = _itinerary.Aircraft;
+        if (aircraft is null || _leg.DepartureAirport is null || _leg.ArrivalAirport is null)
+        {
+            MessageBox.Show("This leg is missing its aircraft or airports.");
+            return;
+        }
+
+        try
+        {
+            var payload = SimBriefDispatchLinkBuilder.BuildPayload(aircraft, _cargo);
+            var link = SimBriefDispatchLinkBuilder.Build(_leg, aircraft, payload);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(link.AbsoluteUri) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"SimBrief dispatch could not be opened: {ex.Message}");
+        }
+    }
+
     private async Task PullSimBriefAsync()
     {
         var settings = _context.AppSettings.FirstOrDefault() ?? new AppSettings();
@@ -190,7 +223,7 @@ public class LegDetailForm : Form
 
         try
         {
-            var ofp = await _simBriefService.FetchLatestOfpAsync(settings.SimBriefUsername);
+            var ofp = await _simBriefService.FetchLatestOfpAsync(settings.SimBriefUsername, SimBriefDispatchLinkBuilder.StaticIdFor(_leg));
             if (ofp is null)
             {
                 MessageBox.Show("No SimBrief OFP found for that username. Dispatch a flight on simbrief.com first.");
@@ -213,7 +246,21 @@ public class LegDetailForm : Form
             _leg.SimBriefGeneratedUtc = ofp.GeneratedUtc;
             _changed = true;
 
-            MessageBox.Show($"Pulled SimBrief OFP: {ofp.PlanRampFuelKg:F0} kg ramp fuel, alternate {ofp.AlternateIcao}.");
+            var summary = $"Pulled SimBrief OFP: {ofp.PlanRampFuelKg:F0} kg ramp fuel, alternate {ofp.AlternateIcao}.";
+            var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Round the World Trip");
+            try
+            {
+                var saved = await new SimBriefFileSaver(new HttpClient()).SaveAsync(ofp, _leg, folder);
+                summary += saved.Count == 0
+                    ? "\n\nSimBrief offered no flight plan files to save."
+                    : "\n\nSaved:\n" + string.Join("\n", saved);
+            }
+            catch (Exception ex)
+            {
+                summary += $"\n\nThe flight plan files could not be saved: {ex.Message}";
+            }
+
+            MessageBox.Show(summary);
         }
         catch (Exception ex)
         {
@@ -226,7 +273,7 @@ public class LegDetailForm : Form
         var checkedCount = 0;
         for (var i = 0; i < _cargoList.Items.Count; i++)
         {
-            if (!_cargoList.GetItemChecked(i))
+            if (!_cargoList.GetItemChecked(i) || !_cargo[i].CanShipHome)
             {
                 continue;
             }

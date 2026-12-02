@@ -18,8 +18,6 @@ public static class SimBriefDispatchLinkBuilder
     /// <summary>The pilot and the wife.</summary>
     private const int Occupants = 2;
 
-    private const double OccupantWeightLb = 200;
-
     /// <summary>Per-leg ID, so the plan for this leg can be fetched even after dispatching something else.</summary>
     public static string StaticIdFor(FlightLeg leg) => $"RWFP_{leg.Id}";
 
@@ -29,7 +27,7 @@ public static class SimBriefDispatchLinkBuilder
         // SimBrief shows the problem instead of it being hidden by a cap.
         var cargoKg = cargo.Where(c => !c.IsShippedHome).Sum(c => c.WeightKg);
 
-        return new SimBriefPayload(aircraft.EmptyWeightKg, Occupants, OccupantWeightLb / KgToLb, cargoKg);
+        return new SimBriefPayload(aircraft.EmptyWeightKg, Occupants, aircraft.PilotAndPaxWeightKg / Occupants, cargoKg);
     }
 
     public static Uri Build(FlightLeg leg, Aircraft aircraft, SimBriefPayload payload)

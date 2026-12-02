@@ -8,6 +8,9 @@ namespace RoundWorldFlightPlanner.Services;
 /// </summary>
 public static class AircraftPresetLibrary
 {
+    /// <summary>Pilot and wife at 200 lb each.</summary>
+    public const double PilotAndWifeKg = 181.437;
+
     public static Aircraft CreateKingAir350I() => new()
     {
         Name = "Beechcraft King Air 350i",
@@ -17,7 +20,7 @@ public static class AircraftPresetLibrary
         FuelCapacityKg = 1638,
         FuelBurnKgPerHour = 320,
         FuelArmM = 4.60,
-        PilotAndPaxWeightKg = 320,
+        PilotAndPaxWeightKg = PilotAndWifeKg,
         PilotAndPaxArmM = 4.20,
         CargoArmM = 5.50,
         CruiseSpeedKts = 310,
@@ -37,7 +40,7 @@ public static class AircraftPresetLibrary
         FuelCapacityKg = 250,
         FuelBurnKgPerHour = 30,
         FuelArmM = 1.00,
-        PilotAndPaxWeightKg = 170,
+        PilotAndPaxWeightKg = PilotAndWifeKg,
         PilotAndPaxArmM = 0.85,
         CargoArmM = 1.30,
         CruiseSpeedKts = 140,
